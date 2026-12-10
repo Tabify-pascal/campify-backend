@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import { addressSchema } from "./addressSchema.js";
 
 export const reservationSchema = z
     .object({
@@ -13,6 +14,7 @@ export const reservationSchema = z
         lastName: z.string().min(2),
         email: z.email(),
         phone: z.string().min(6),
+        ...addressSchema.shape,
         guests: z.number().int().min(1),
         arrivalDate: z.coerce.date(),
         departureDate: z.coerce.date(),

@@ -7,6 +7,7 @@ import { seedManagers } from "./seeds/managers.seed.js";
 import { seedSpots } from "./seeds/spots.seed.js";
 import { seedNews } from "./seeds/news.seed.js";
 import { seedFaq } from "./seeds/faq.seed.js";
+import { seedCustomers } from "./seeds/customers.seed.js";
 import { seedReservations } from "./seeds/reservations.seed.js";
 
 const prisma = new PrismaClient();
@@ -24,6 +25,7 @@ async function main() {
     await prisma.faqItem.deleteMany();
 
     await seedAdmin(prisma);
+    await seedCustomers(prisma);
 
     const campings = await seedCampings(prisma);
 

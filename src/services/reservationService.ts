@@ -65,6 +65,12 @@ export async function createReservation(data: ReservationBody) {
             lastName: data.lastName,
             email: data.email,
             phone: data.phone,
+
+            street: data.street,
+            houseNumber: data.houseNumber,
+            postalCode: data.postalCode,
+            city: data.city,
+
             guests: data.guests,
             arrivalDate: data.arrivalDate,
             departureDate: data.departureDate,

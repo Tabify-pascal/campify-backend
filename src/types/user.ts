@@ -12,6 +12,11 @@ export type User = {
     lastName: string;
     email: string;
     role: UserRole;
+
+    street: string | null;
+    houseNumber: string | null;
+    postalCode: string | null;
+    city: string | null;
 };
 
 export type AuthUser = Pick<User, "email" | "role"> & {
