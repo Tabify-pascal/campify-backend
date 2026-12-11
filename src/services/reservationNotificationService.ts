@@ -50,6 +50,15 @@ export async function sendReservationNotifications(
         `Camping: ${camping.name}`,
         `Kampeerplaats: ${reservation.spot.name}`,
         `Naam: ${reservation.firstName} ${reservation.lastName}`,
+
+        reservation.street && reservation.houseNumber
+            ? `Adres: ${reservation.street} ${reservation.houseNumber}`
+            : "",
+
+        reservation.postalCode && reservation.city
+            ? `Woonplaats: ${reservation.postalCode} ${reservation.city}`
+            : "",
+
         `Aantal gasten: ${reservation.guests}`,
         `Aankomst: ${reservation.arrivalDate.toLocaleDateString("nl-NL")}`,
         `Vertrek: ${reservation.departureDate.toLocaleDateString("nl-NL")}`,

@@ -7,7 +7,7 @@ import {
 } from "@jest/globals";
 
 const findFirstMock = jest.fn<
-    () => Promise<null>
+    (args: unknown) => Promise<{ id: string } | null>
 >();
 
 // Arrange: create a mock for Prisma
@@ -21,7 +21,12 @@ const findUniqueMock = jest.fn<
     (args: unknown) => Promise<MockSpot | null>
 >();
 
-const createMock = jest.fn();
+const createMock = jest.fn<
+    (args: unknown) => Promise<{
+        id: string;
+        totalPrice: number;
+    }>
+>();
 
 jest.unstable_mockModule("../../src/prisma.js", () => ({
     prisma: {
@@ -35,15 +40,49 @@ jest.unstable_mockModule("../../src/prisma.js", () => ({
     },
 }));
 
+const sendReservationNotificationsMock = jest.fn<
+    (reservationId: string) => Promise<void>
+>();
+
+jest.unstable_mockModule(
+    "../../src/services/reservationNotificationService.js",
+    () => ({
+        sendReservationNotifications:
+            sendReservationNotificationsMock,
+    })
+);
+
 const { createReservation } = await import(
     "../../src/services/reservationService.js"
 );
 
 describe("createReservation", () => {
+    const spot = {
+        id: "spot-1",
+        capacity: 4,
+        pricePerNight: 35,
+    };
+
+    const reservationData = {
+        spotId: "spot-1",
+        firstName: "Pascal",
+        lastName: "Mol",
+        street: "Voorbeeldstraat",
+        houseNumber: "12A",
+        postalCode: "1234 AB",
+        city: "Den Bosch",
+        email: "pascal@example.com",
+        phone: "0612345678",
+        guests: 2,
+        arrivalDate: new Date("2026-07-10"),
+        departureDate: new Date("2026-07-13"),
+    };
     beforeEach(() => {
         findUniqueMock.mockReset();
         findFirstMock.mockReset();
         createMock.mockReset();
+        sendReservationNotificationsMock.mockReset();
+        sendReservationNotificationsMock.mockResolvedValue(undefined);
     });
     test("throws NotFoundError when spot does not exist", async () => {
         // Arrange
@@ -53,6 +92,10 @@ describe("createReservation", () => {
             spotId: "non-existing-spot",
             firstName: "Pascal",
             lastName: "Mol",
+            street: "Voorbeeldstraat",
+            houseNumber: "12A",
+            postalCode: "1234 AB",
+            city: "Den Bosch",
             email: "pascal@example.com",
             phone: "0612345678",
             guests: 2,
@@ -103,5 +146,104 @@ describe("createReservation", () => {
             },
         });
         expect(createMock).not.toHaveBeenCalled();
+    });
+
+    test("rejects overlapping reservations", async () => {
+        // Arrange
+        findUniqueMock.mockResolvedValue(spot);
+
+        findFirstMock.mockResolvedValue({
+            id: "existing-reservation-1",
+        });
+
+        // Act & Assert
+        await expect(
+            createReservation(reservationData)
+        ).rejects.toThrow(
+            "This camping spot is already reserved for the selected dates."
+        );
+
+        expect(findFirstMock).toHaveBeenCalledWith({
+            where: {
+                spotId: "spot-1",
+                status: {
+                    in: ["PENDING", "CONFIRMED"],
+                },
+                arrivalDate: {
+                    lt: reservationData.departureDate,
+                },
+                departureDate: {
+                    gt: reservationData.arrivalDate,
+                },
+            },
+        });
+
+        expect(createMock).not.toHaveBeenCalled();
+        expect(
+            sendReservationNotificationsMock
+        ).not.toHaveBeenCalled();
+    });
+
+    test("creates a reservation when the spot is available", async () => {
+        // Arrange
+        findUniqueMock.mockResolvedValue(spot);
+        findFirstMock.mockResolvedValue(null);
+
+        const createdReservation = {
+            id: "reservation-1",
+            totalPrice: 105,
+        };
+
+        createMock.mockResolvedValue(createdReservation);
+
+        // Act
+        const result = await createReservation(reservationData);
+
+        // Assert
+        expect(result).toEqual(createdReservation);
+
+        expect(createMock).toHaveBeenCalledWith({
+            data: {
+                ...reservationData,
+                pricePerNight: 35,
+                totalPrice: 105,
+            },
+        });
+
+        expect(
+            sendReservationNotificationsMock
+        ).toHaveBeenCalledWith("reservation-1");
+    });
+
+    test("returns the reservation even when notification fails", async () => {
+        // Arrange
+        findUniqueMock.mockResolvedValue(spot);
+        findFirstMock.mockResolvedValue(null);
+
+        const createdReservation = {
+            id: "reservation-1",
+            totalPrice: 105,
+        };
+
+        createMock.mockResolvedValue(createdReservation);
+
+        sendReservationNotificationsMock.mockRejectedValue(
+            new Error("Email service unavailable")
+        );
+
+        const consoleErrorMock = jest
+            .spyOn(console, "error")
+            .mockImplementation(() => { });
+
+        try {
+            // Act
+            const result = await createReservation(reservationData);
+
+            // Assert
+            expect(result).toEqual(createdReservation);
+            expect(consoleErrorMock).toHaveBeenCalled();
+        } finally {
+            consoleErrorMock.mockRestore();
+        }
     });
 });

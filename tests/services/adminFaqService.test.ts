@@ -149,9 +149,9 @@ describe("adminFaqService", () => {
         };
 
         updateMock.mockResolvedValue(updatedFaq);
-
+        // Act
         const result = await updateAdminFaq("faq-1", updateData);
-
+        // Assert
         expect(result).toEqual(updatedFaq);
 
         expect(updateMock).toHaveBeenCalledWith({

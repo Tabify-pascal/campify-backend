@@ -55,9 +55,34 @@ export async function seedSpots(
         },
     });
 
+    const zonSpot = await prisma.spot.create({
+        data: {
+            campingId: campings.bosCamping.id,
+            externalBookingId: "BOSRAND-ZONWEIDE",
+
+            name: "Zonweide",
+            description: "Een ruime, zonnige kampeerplaats op een open grasveld.",
+            capacity: 4,
+            pricePerNight: 30,
+            imageUrl: "/images/spots/zonweide.jpg",
+            size: 90,
+            electricity: true,
+            waterConnection: false,
+
+            features: {
+                create: [
+                    { name: "Zonnige ligging"},
+                    { name: "Open grasveld"},
+                    { name: "Geschikt voor tenten"},
+                ],
+            },
+        },
+    });
+
     return {
         bosSpot,
         meerSpot,
+        zonSpot
     };
 }
 

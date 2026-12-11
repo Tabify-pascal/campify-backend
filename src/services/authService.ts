@@ -54,6 +54,10 @@ export async function login(data: LoginBody) {
         lastName: user.lastName,
         email: user.email,
         role: user.role,
+        street: user.street,
+        houseNumber: user.houseNumber,
+        postalCode: user.postalCode,
+        city: user.city,
     };
 }
 
@@ -86,6 +90,11 @@ export async function register(data: RegisterBody) {
             passwordHash,
             role: "CUSTOMER",
 
+            street: data.street,
+            houseNumber: data.houseNumber,
+            postalCode: data.postalCode,
+            city: data.city,
+
             emailVerifiedAt: emailVerificationEnabled ? null : new Date(),
         },
         select: {
@@ -94,6 +103,10 @@ export async function register(data: RegisterBody) {
             lastName: true,
             email: true,
             role: true,
+            street: true,
+            houseNumber: true,
+            postalCode: true,
+            city: true,
         },
     });
 
@@ -149,6 +162,10 @@ export async function getAuthenticatedUser(userId: string) {
             lastName: true,
             email: true,
             role: true,
+            street: true,
+            houseNumber: true,
+            postalCode: true,
+            city: true,
         },
     });
 
