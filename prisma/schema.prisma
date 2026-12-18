@@ -92,6 +92,7 @@ model Reservation {
   externalReservationId String?
   pricePerNight         Int
   totalPrice            Int
+  checkoutTokenHash String?
 
   createdAt DateTime @default(now())
 

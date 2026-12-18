@@ -6,8 +6,8 @@
 
 import { ForbiddenError } from "../errors/ForbiddenError.js";
 import { canManageCamping } from "./canManageCamping.js";
+import type { prisma } from "../prisma.js";
 import type { UserRole } from "../types/user.js";
-import type { Prisma } from "@prisma/client";
 
 /**
  * Checks whether a user has permission to manage a specific camping.
@@ -23,7 +23,7 @@ export async function assertCanManageCamping(
     userId: string,
     role: UserRole,
     campingId: string,
-    db?: Prisma.TransactionClient,
+    db?: Pick<typeof prisma, "campingManager">,
 ): Promise<void> {
     const allowed = await canManageCamping(
         userId,

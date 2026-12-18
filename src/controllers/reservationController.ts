@@ -39,13 +39,14 @@ export const createReservation = asyncHandler(
         res: Response,
     ) => {
         const validatedData = reservationSchema.parse(req.body);
-
-        const reservation = await createReservationService(validatedData);
+        const { reservation, checkoutToken } = await createReservationService(validatedData);
+        res.setHeader("Cache-Control", "no-store");
 
         res.status(201).json({
             success: true,
             message: "Reservation request received",
             reservation,
+            checkoutToken,
         });
     },
 );
@@ -67,8 +68,10 @@ export const updatePaymentStatus = asyncHandler<ReservationParams>(
         const reservation = await updateReservationPaymentStatus(
             req.params.reservationId,
             data.paymentStatus,
+            req.get("X-Checkout-Token"),
         );
 
+        res.setHeader("Cache-Control", "no-store");
         res.json(reservation);
     },
 );
@@ -84,8 +87,10 @@ export const getCheckoutSummary = asyncHandler<ReservationParams>(
     async (req: Request<ReservationParams>, res: Response) => {
         const reservation = await getReservationCheckoutSummary(
             req.params.reservationId,
+            req.get("X-Checkout-Token"),
         );
 
+        res.setHeader("Cache-Control", "no-store");
         res.json(reservation);
     },
 );

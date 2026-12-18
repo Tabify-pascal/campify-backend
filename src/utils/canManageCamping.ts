@@ -5,7 +5,6 @@
  */
 
 import { prisma } from "../prisma.js";
-import type { Prisma } from "@prisma/client";
 import type { UserRole } from "../types/user.js";
 
 /**
@@ -21,8 +20,7 @@ export async function canManageCamping(
     userId: string,
     role: UserRole,
     campingId: string,
-    db: Prisma.TransactionClient = prisma,
-): Promise<boolean> {
+    db: Pick<typeof prisma, "campingManager"> = prisma,): Promise<boolean> {
     if (role === "ADMIN") {
         return true;
     }

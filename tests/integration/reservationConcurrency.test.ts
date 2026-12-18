@@ -37,6 +37,11 @@ const prisma = new PrismaClient({
             url: databaseUrl,
         },
     },
+    omit: {
+        reservation: {
+            checkoutTokenHash: true,
+        },
+    },
 });
 
 // Use the real Prisma client connected to the test database.
