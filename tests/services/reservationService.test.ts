@@ -28,15 +28,26 @@ const createMock = jest.fn<
     }>
 >();
 
+const transactionClient = {
+    spot: {
+        findUnique: findUniqueMock,
+    },
+    reservation: {
+        findFirst: findFirstMock,
+        create: createMock,
+    },
+};
+
+const transactionMock = jest.fn(
+    async (
+        callback: (tx: typeof transactionClient) => Promise<unknown>,
+    ) => callback(transactionClient),
+);
+
 jest.unstable_mockModule("../../src/prisma.js", () => ({
     prisma: {
-        spot: {
-            findUnique: findUniqueMock,
-        },
-        reservation: {
-            findFirst: findFirstMock,
-            create: createMock,
-        },
+        ...transactionClient,
+        $transaction: transactionMock,
     },
 }));
 
@@ -83,24 +94,15 @@ describe("createReservation", () => {
         createMock.mockReset();
         sendReservationNotificationsMock.mockReset();
         sendReservationNotificationsMock.mockResolvedValue(undefined);
+        transactionMock.mockClear();
     });
     test("throws NotFoundError when spot does not exist", async () => {
         // Arrange
         findUniqueMock.mockResolvedValue(null);
 
         const reservation = {
+            ...reservationData,
             spotId: "non-existing-spot",
-            firstName: "Pascal",
-            lastName: "Mol",
-            street: "Voorbeeldstraat",
-            houseNumber: "12A",
-            postalCode: "1234 AB",
-            city: "Den Bosch",
-            email: "pascal@example.com",
-            phone: "0612345678",
-            guests: 2,
-            arrivalDate: new Date("2026-07-10"),
-            departureDate: new Date("2026-07-13"),
         };
 
         // Act & Assert
@@ -125,14 +127,8 @@ describe("createReservation", () => {
         });
 
         const reservation = {
-            spotId: "spot-1",
-            firstName: "Pascal",
-            lastName: "Mol",
-            email: "pascal@example.com",
-            phone: "0612345678",
+            ...reservationData,
             guests: 3,
-            arrivalDate: new Date("2026-07-10"),
-            departureDate: new Date("2026-07-13"),
         };
 
         // Act & Assert
@@ -175,6 +171,9 @@ describe("createReservation", () => {
                 departureDate: {
                     gt: reservationData.arrivalDate,
                 },
+            },
+            select: {
+                id: true,
             },
         });
 
@@ -245,5 +244,26 @@ describe("createReservation", () => {
         } finally {
             consoleErrorMock.mockRestore();
         }
+    });
+
+    test("creates the reservation inside a transaction", async () => {
+        // Arrange
+        findUniqueMock.mockResolvedValue(spot);
+        findFirstMock.mockResolvedValue(null);
+
+        createMock.mockResolvedValue({
+            id: "reservation-1",
+            totalPrice: 105,
+        });
+
+        // Act
+        await createReservation(reservationData);
+
+        // Assert
+        expect(transactionMock).toHaveBeenCalledTimes(1);
+
+        expect(transactionMock).toHaveBeenCalledWith(
+            expect.any(Function),
+        );
     });
 });

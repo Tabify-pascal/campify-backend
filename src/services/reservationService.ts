@@ -11,6 +11,7 @@ import { ValidationError } from "../errors/ValidationError.js";
 import { sendReservationNotifications } from "./reservationNotificationService.js";
 import type { PaymentStatus } from "@prisma/client";
 import { calculateTotalPrice } from "../utils/calculateTotalPrice.js";
+import { assertSpotAvailability } from "../utils/assertSpotAvailability.js";
 
 /**
  * Creates a reservation after validating the camping spot and availability.
@@ -19,67 +20,57 @@ import { calculateTotalPrice } from "../utils/calculateTotalPrice.js";
  * @returns The newly created reservation with its calculated total price.
  */
 export async function createReservation(data: ReservationBody) {
-    const spot = await prisma.spot.findUnique({
-        where: { id: data.spotId },
-    });
+    const reservation = await prisma.$transaction(async (tx) => {
+        const spot = await tx.spot.findUnique({
+            where: { id: data.spotId },
+        });
 
-    if (!spot) {
-        throw new NotFoundError("Spot");
-    }
+        if (!spot) {
+            throw new NotFoundError("Spot");
+        }
 
-    if (data.guests > spot.capacity) {
-        throw new ValidationError("Too many guests for this camping spot");
-    }
+        if (data.guests > spot.capacity) {
+            throw new ValidationError(
+                "Too many guests for this camping spot",
+            );
+        }
 
-    const existingReservation = await prisma.reservation.findFirst({
-        where: {
-            spotId: data.spotId,
-            status: {
-                in: ["PENDING", "CONFIRMED"],
-            },
-            arrivalDate: {
-                lt: data.departureDate,
-            },
-            departureDate: {
-                gt: data.arrivalDate,
-            },
-        },
-    });
-
-    if (existingReservation) {
-        throw new ValidationError(
-            "This camping spot is already reserved for the selected dates.",
+        await assertSpotAvailability(
+            tx,
+            data.spotId,
+            data.arrivalDate,
+            data.departureDate,
         );
-    }
 
-    const totalPrice = calculateTotalPrice(
-        data.arrivalDate,
-        data.departureDate,
-        spot.pricePerNight,
-    );
+        const totalPrice = calculateTotalPrice(
+            data.arrivalDate,
+            data.departureDate,
+            spot.pricePerNight,
+        );
 
-    const reservation = await prisma.reservation.create({
-        data: {
-            spotId: data.spotId,
-            firstName: data.firstName,
-            lastName: data.lastName,
-            email: data.email,
-            phone: data.phone,
+        return tx.reservation.create({
+            data: {
+                spotId: data.spotId,
+                firstName: data.firstName,
+                lastName: data.lastName,
+                email: data.email,
+                phone: data.phone,
 
-            street: data.street,
-            houseNumber: data.houseNumber,
-            postalCode: data.postalCode,
-            city: data.city,
+                street: data.street,
+                houseNumber: data.houseNumber,
+                postalCode: data.postalCode,
+                city: data.city,
 
-            guests: data.guests,
-            arrivalDate: data.arrivalDate,
-            departureDate: data.departureDate,
+                guests: data.guests,
+                arrivalDate: data.arrivalDate,
+                departureDate: data.departureDate,
 
-            pricePerNight: spot.pricePerNight,
-            totalPrice,
+                pricePerNight: spot.pricePerNight,
+                totalPrice,
 
-            ...(data.notes ? { notes: data.notes } : {}),
-        },
+                ...(data.notes ? { notes: data.notes } : {}),
+            },
+        });
     });
 
     try {

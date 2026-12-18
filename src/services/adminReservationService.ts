@@ -8,6 +8,7 @@ import { prisma } from "../prisma.js";
 import { NotFoundError } from "../errors/NotFoundError.js";
 import { assertCanManageCamping } from "../utils/assertCanManageCamping.js";
 import { sendReservationStatusNotification } from "./reservationNotificationService.js";
+import { assertSpotAvailability } from "../utils/assertSpotAvailability.js";
 import type { ReservationStatus } from "@prisma/client";
 import type { UserRole } from "../types/user.js";
 
@@ -136,53 +137,77 @@ export async function updateAdminReservationStatus(
     userId: string,
     role: UserRole,
 ) {
-    const existingReservation = await prisma.reservation.findUnique({
-        where: { id },
-        select: {
-            id: true,
-            status: true,
-            spot: {
-                select: {
-                    campingId: true,
+    const { reservation, statusChanged } = await prisma.$transaction(
+        async (tx) => {
+            const existingReservation = await tx.reservation.findUnique({
+                where: { id },
+                include: reservationInclude,
+            });
+
+            if (!existingReservation) {
+                throw new NotFoundError("Reservation");
+            }
+
+            await assertCanManageCamping(
+                userId,
+                role,
+                existingReservation.spot.campingId,
+                tx,
+            );
+
+            if (existingReservation.status === status) {
+                return {
+                    reservation: existingReservation,
+                    statusChanged: false,
+                };
+            }
+
+            const wasActive =
+                existingReservation.status === "PENDING" ||
+                existingReservation.status === "CONFIRMED";
+
+            const willBeActive =
+                status === "PENDING" ||
+                status === "CONFIRMED";
+
+            if (!wasActive && willBeActive) {
+                await assertSpotAvailability(
+                    tx,
+                    existingReservation.spotId,
+                    existingReservation.arrivalDate,
+                    existingReservation.departureDate,
+                    existingReservation.id,
+                );
+            }
+
+            const updatedReservation = await tx.reservation.update({
+                where: { id },
+                data: {
+                    status,
                 },
-            },
+                include: reservationInclude,
+            });
+
+            return {
+                reservation: updatedReservation,
+                statusChanged: true,
+            };
         },
-    });
-
-    if (!existingReservation) {
-        throw new NotFoundError("Reservation");
-    }
-
-    await assertCanManageCamping(
-        userId,
-        role,
-        existingReservation.spot.campingId,
     );
 
-    // Skip the notification if the status has not changed.
-    if (existingReservation.status === status) {
-        return prisma.reservation.findUnique({
-            where: { id },
-            include: reservationInclude,
-        });
-    }
-
-    const reservation = await prisma.reservation.update({
-        where: { id },
-        data: {
-            status,
-        },
-        include: reservationInclude,
-    });
-
-    try {
-        await sendReservationStatusNotification(reservation.id, status);
-    } catch (error) {
-        console.error("Failed to send reservation status notification", {
-            reservationId: reservation.id,
-            status,
-            error,
-        });
+    if (statusChanged) {
+        try {
+            await sendReservationStatusNotification(
+                reservation.id,
+                status,
+            );
+        } catch (error) {
+            console.error("Failed to send reservation status notification", {
+                reservationId: reservation.id,
+                status,
+                error,
+            });
+        }
     }
 
     return reservation;
