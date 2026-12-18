@@ -5,6 +5,7 @@
  */
 
 import { prisma } from "../prisma.js";
+import type { Prisma } from "@prisma/client";
 import type { UserRole } from "../types/user.js";
 
 /**
@@ -13,12 +14,14 @@ import type { UserRole } from "../types/user.js";
  * @param userId - ID of the authenticated user.
  * @param role - Role of the authenticated user.
  * @param campingId - ID of the camping to check.
+ * @param db - Prisma client or transaction client.
  * @returns True if the user has permission, otherwise false.
  */
 export async function canManageCamping(
     userId: string,
     role: UserRole,
-    campingId: string
+    campingId: string,
+    db: Prisma.TransactionClient = prisma,
 ): Promise<boolean> {
     if (role === "ADMIN") {
         return true;
@@ -28,7 +31,7 @@ export async function canManageCamping(
         return false;
     }
 
-    const relation = await prisma.campingManager.findUnique({
+    const relation = await db.campingManager.findUnique({
         where: {
             userId_campingId: {
                 userId,
